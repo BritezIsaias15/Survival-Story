@@ -10,7 +10,7 @@ namespace Entradas //Código sin uso, modificar y copiar para las distintas tabl
 {
     internal static class ConnectDB
     {
-        private static string stringConexion = "Server=localhost;Port=3307;Database=survival;User=root;Pwd=;";
+        private static string stringConexion = "Server=localhost;Port=3306;Database=survival;User=root;Pwd=;";
 
         // NUEVO MÉTODO: Registra al jugador antes de guardar la partida
 
@@ -56,54 +56,25 @@ namespace Entradas //Código sin uso, modificar y copiar para las distintas tabl
             public int survived_days { get; set; }
             public float time_day { get; set; }
         }
-
-        public struct resources
+        public struct mapResourcesData
         {
             public int id { get; set; }
-            public string name { get; set; }
-            public string terrain { get; set; }
-        }
-
-        public struct mapResources
-        {
-            public int id { get; set; }
-            public int id_resources { get; set; }
             public int id_session { get; set; }
+            public string name { get; set; }
             public int axisX { get; set; }
             public int axisY { get; set; }
             public int active { get; set; }
         }
 
-        public struct animals
+        public struct mapAnimalsData
         {
             public int id { get; set; }
-            public string name { get; set; }
-            public string terrain { get; set; }
-        }
-
-        public struct mapAnimals
-        {
-            public int id { get; set; }
-            public int id_animals { get; set; }
             public int id_session { get; set; }
+            public string name { get; set; }
             public int axisX { get; set; }
             public int axisY { get; set; }
             public int active { get; set; }
-        }
-
-        public static bool tablaVacia(string nombreTabla)
-        {
-            string query = $"SELECT COUNT(*) FROM {nombreTabla};";
-
-            using (MySqlConnection conexion = new MySqlConnection(stringConexion))
-            {
-                conexion.Open();
-                using (MySqlCommand cmd = new MySqlCommand(query, conexion))
-                {
-                    long totalFilas = Convert.ToInt64(cmd.ExecuteScalar());
-                    return totalFilas == 0;
-                }
-            }
+            public int health { get; set; }
         }
 
         public static void Jugador(playerData player)
@@ -229,18 +200,19 @@ namespace Entradas //Código sin uso, modificar y copiar para las distintas tabl
             }
         }
 
-        public static void mapResources(mapResources data)
+        public static void mapResources(mapResourcesData data)
         {
             string updateQuery = @"
                 UPDATE mapResources
-                SET = axisX = @axisX,
-                      axisY = @axisY,
-                      active = @active
-                WHERE id_session = @id_session;";
+                SET active = @active
+                WHERE id_session = @id_session
+                AND name = @name
+                AND axisX = @axisX
+                AND axisY = @axisY;";
 
             string insertQuery = @"
-                INSERT INTO mapResources (id_resources, id_session, axisX, axisY, active)
-                VALUES (@id_resources,@id_session, @axisX, @axisY, @active);";
+                INSERT INTO mapResources (id_session, name, axisX, axisY, active)
+                VALUES (@id_session, @name, @axisX, @axisY, @active);";
 
             try
             {
@@ -250,8 +222,8 @@ namespace Entradas //Código sin uso, modificar y copiar para las distintas tabl
 
                     using (MySqlCommand updateCmd = new MySqlCommand(updateQuery, conexion))
                     {
-                        updateCmd.Parameters.AddWithValue("@id_resources", data.id_resources);
                         updateCmd.Parameters.AddWithValue("@id_session", data.id_session);
+                        updateCmd.Parameters.AddWithValue("@name", data.name);
                         updateCmd.Parameters.AddWithValue("@axisX", data.axisX);
                         updateCmd.Parameters.AddWithValue("@axisY", data.axisY);
                         updateCmd.Parameters.AddWithValue("@active", data.active);
@@ -262,25 +234,81 @@ namespace Entradas //Código sin uso, modificar y copiar para las distintas tabl
                         {
                             using (MySqlCommand insertCmd = new MySqlCommand(insertQuery, conexion))
                             {
-                                updateCmd.Parameters.AddWithValue("@id_resources", data.id_resources);
-                                updateCmd.Parameters.AddWithValue("@id_session", data.id_session);
-                                updateCmd.Parameters.AddWithValue("@axisX", data.axisX);
-                                updateCmd.Parameters.AddWithValue("@axisY", data.axisY);
-                                updateCmd.Parameters.AddWithValue("@active", data.active);
+                                insertCmd.Parameters.AddWithValue("@id_session", data.id_session);
+                                insertCmd.Parameters.AddWithValue("@name", data.name);
+                                insertCmd.Parameters.AddWithValue("@axisX", data.axisX);
+                                insertCmd.Parameters.AddWithValue("@axisY", data.axisY);
+                                insertCmd.Parameters.AddWithValue("@active", data.active);
 
                                 insertCmd.ExecuteNonQuery();
-                                System.Diagnostics.Debug.WriteLine($"Inserción de recursos a la base de datos.");
                                 return;
                             }
                         }
-
-                        System.Diagnostics.Debug.WriteLine($"Actualización de recursos en la base de datos.");
                     }
                 }
             }
             catch (MySqlException ex)
             {
-                System.Diagnostics.Debug.WriteLine($"Error MySQL en Sesion ({ex.Number}): {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"Error MySQL en mapResources ({ex.Number}): {ex.Message}");
+            }
+        }
+
+        public static void mapAnimals(mapAnimalsData data)
+        {
+            string updateQuery = @"
+                UPDATE mapAnimals
+                SET axisX = @axisX,
+                    axisY = @axisY,
+                    active = @active,
+                    health = @health
+                WHERE id_session = @id_session
+                AND name = @name;";
+
+            string insertQuery = @"
+                INSERT INTO mapAnimals (id_session, name, axisX, axisY, active, health)
+                VALUES (@id_session, @name, @axisX, @axisY, @active, @health);";
+
+            try
+            {
+                using (MySqlConnection conexion = new MySqlConnection(stringConexion))
+                {
+                    conexion.Open();
+
+                    using (MySqlCommand updateCmd = new MySqlCommand(updateQuery, conexion))
+                    {
+                        updateCmd.Parameters.AddWithValue("@id_session", data.id_session);
+                        updateCmd.Parameters.AddWithValue("@name", data.name);
+                        updateCmd.Parameters.AddWithValue("@axisX", data.axisX);
+                        updateCmd.Parameters.AddWithValue("@axisY", data.axisY);
+                        updateCmd.Parameters.AddWithValue("@active", data.active);
+                        updateCmd.Parameters.AddWithValue("@health", data.health);
+
+                        int datos = updateCmd.ExecuteNonQuery();
+
+                        if (datos == 0)
+                        {
+                            using (MySqlCommand insertCmd = new MySqlCommand(insertQuery, conexion))
+                            {
+                                insertCmd.Parameters.AddWithValue("@id_session", data.id_session);
+                                insertCmd.Parameters.AddWithValue("@name", data.name);
+                                insertCmd.Parameters.AddWithValue("@axisX", data.axisX);
+                                insertCmd.Parameters.AddWithValue("@axisY", data.axisY);
+                                insertCmd.Parameters.AddWithValue("@active", data.active);
+                                insertCmd.Parameters.AddWithValue("@health", data.health);
+
+                                insertCmd.ExecuteNonQuery();
+                                System.Diagnostics.Debug.WriteLine("Inserción de animales en la base de datos.");
+                                return;
+                            }
+                        }
+
+                        System.Diagnostics.Debug.WriteLine("Actualización de animales en la base de datos.");
+                    }
+                }
+            }
+            catch (MySqlException ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Error MySQL en mapAnimals ({ex.Number}): {ex.Message}");
             }
         }
 
@@ -551,14 +579,14 @@ namespace Entradas //Código sin uso, modificar y copiar para las distintas tabl
 
             return null;
         }
-
-        public static mapResources? CargarMapaRecursos(int id_session)
+        public static List<mapResourcesData> CargarMapaRecursos(int idSession)
         {
+            List<mapResourcesData> recursos = new List<mapResourcesData>();
+
             string selectQuery = @"
-            SELECT axisX, axisY, active
-            FROM mapresources
-            WHERE id_session = @id_session
-            LIMIT 1;";
+                SELECT id, id_session, name, axisX, axisY, active
+                FROM mapResources
+                WHERE id_session = @id_session;";
 
             try
             {
@@ -572,17 +600,17 @@ namespace Entradas //Código sin uso, modificar y copiar para las distintas tabl
 
                         using (MySqlDataReader reader = cmd.ExecuteReader())
                         {
-                            if (reader.Read())
+                            while (reader.Read())
                             {
-                                return new mapResources
+                                recursos.Add(new mapResourcesData
                                 {
                                     id = reader.GetInt32("id"),
-                                    id_resources = reader.GetInt32("id_resources"),
                                     id_session = reader.GetInt32("id_session"),
+                                    name = reader.GetString("name"),
                                     axisX = reader.GetInt32("axisX"),
                                     axisY = reader.GetInt32("axisY"),
                                     active = reader.GetInt32("active")
-                                };
+                                });
                             }
                         }
                     }
@@ -590,10 +618,56 @@ namespace Entradas //Código sin uso, modificar y copiar para las distintas tabl
             }
             catch (MySqlException ex)
             {
-                System.Diagnostics.Debug.WriteLine($"Error MySQL en CargarEstadoJugador ({ex.Number}): {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"Error MySQL en CargarMapaRecursos ({ex.Number}): {ex.Message}");
             }
 
-            return null;
+            return recursos;
+        }
+
+        public static List<mapAnimalsData> CargarMapaAnimales(int idSession)
+        {
+            List<mapAnimalsData> animales = new List<mapAnimalsData>();
+
+            string selectQuery = @"
+                SELECT id, id_session, name, axisX, axisY, active, health
+                FROM mapAnimals
+                WHERE id_session = @id_session;";
+
+            try
+            {
+                using (MySqlConnection conexion = new MySqlConnection(stringConexion))
+                {
+                    conexion.Open();
+
+                    using (MySqlCommand cmd = new MySqlCommand(selectQuery, conexion))
+                    {
+                        cmd.Parameters.AddWithValue("@id_session", idSession);
+
+                        using (MySqlDataReader reader = cmd.ExecuteReader())
+                        {
+                            while (reader.Read())
+                            {
+                                animales.Add(new mapAnimalsData
+                                {
+                                    id = reader.GetInt32("id"),
+                                    id_session = reader.GetInt32("id_session"),
+                                    name = reader.GetString("name"),
+                                    axisX = reader.GetInt32("axisX"),
+                                    axisY = reader.GetInt32("axisY"),
+                                    active = reader.GetInt32("active"),
+                                    health = reader.GetInt32("health")
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+            catch (MySqlException ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Error MySQL en CargarMapaAnimales ({ex.Number}): {ex.Message}");
+            }
+
+            return animales;
         }
     }
 }

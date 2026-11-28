@@ -41,6 +41,8 @@ namespace Survival_Story
         public float HitCooldown;
         public Texture2D SpriteSheet;
         public Texture2D DropTexture;
+        public float AttackCooldown;
+        public float DanioContacto;
     }
     // [FIN BASE GAME1 - ANIMALDATA]
 
@@ -111,7 +113,7 @@ namespace Survival_Story
         // [INICIO LLUVIA - VARIABLES]
         private bool isRaining = false;
         private float rainCheckTimer = 0f;
-        private float rainCheckInterval = 10f; // Cada cuántos segundos evalúa si llueve o para
+        private float rainCheckInterval = 10f; // Cada cuï¿½ntos segundos evalï¿½a si llueve o para
         private float rainChance = 0.35f;      // Probabilidad de empezar a llover
         private float rainStopChance = 0.50f;  // Probabilidad de dejar de llover
         private float rainSpeedMultiplier = 0.5f; // Reduce velocidad a la mitad al llover
@@ -241,6 +243,171 @@ namespace Survival_Story
             return pos;
         }
 
+        private void ResetearEstadoInicial(bool limpiarIds = true)
+        {
+            if (limpiarIds)
+            {
+                playerId = 0;
+                sessionId = 0;
+                playerPosition = new Vector2(710, 710);
+            }
+
+            currentDay = 1;
+            dayTimer = 0f;
+            isNight = false;
+            isDead = false;
+
+            playerHealth = 100f;
+            playerHunger = 100f;
+            playerEnergy = 100f;
+            playerMoral = "Bueno";
+        }
+
+        private void GuardarTodosLosRecursos(int idSesion)
+        {
+            if (idSesion <= 0)
+                return;
+
+            if (treePosition != null && treeState != null)
+            {
+                int totalArboles = Math.Min(treePosition.Length, treeState.Length);
+                for (int i = 0; i < totalArboles; i++)
+                {
+                    ConnectDB.mapResources(new ConnectDB.mapResourcesData
+                    {
+                        id_session = idSesion,
+                        name = "tree",
+                        axisX = (int)treePosition[i].X,
+                        axisY = (int)treePosition[i].Y,
+                        active = treeState[i]
+                    });
+                }
+            }
+
+            if (rockPosition != null && rockState != null)
+            {
+                int totalRocas = Math.Min(rockPosition.Length, rockState.Length);
+                for (int i = 0; i < totalRocas; i++)
+                {
+                    ConnectDB.mapResources(new ConnectDB.mapResourcesData
+                    {
+                        id_session = idSesion,
+                        name = "rock",
+                        axisX = (int)rockPosition[i].X,
+                        axisY = (int)rockPosition[i].Y,
+                        active = rockState[i]
+                    });
+                }
+            }
+
+            if (sandPosition != null && sandState != null)
+            {
+                int totalArenas = Math.Min(sandPosition.Length, sandState.Length);
+                for (int i = 0; i < totalArenas; i++)
+                {
+                    ConnectDB.mapResources(new ConnectDB.mapResourcesData
+                    {
+                        id_session = idSesion,
+                        name = "sand",
+                        axisX = (int)sandPosition[i].X,
+                        axisY = (int)sandPosition[i].Y,
+                        active = sandState[i]
+                    });
+                }
+            }
+        }
+
+        private void GuardarPartida()
+        {
+            if (string.IsNullOrWhiteSpace(playerName))
+                return;
+
+            // 1. Guardamos los datos del jugador
+            ConnectDB.playerData perfil = new ConnectDB.playerData
+            {
+                name = playerName.Trim(),
+                axisX = (int)playerPosition.X,
+                axisY = (int)playerPosition.Y
+            };
+            ConnectDB.Jugador(perfil);
+
+            // 2. Obtenemos el ID real del jugador reciï¿½n guardado/actualizado
+            int idJugador = ConnectDB.ObtenerIdJugador(perfil.name);
+            if (idJugador <= 0)
+            {
+                return;
+            }
+            playerId = idJugador;
+
+            // 3. Guardamos o actualizamos la sesiï¿½n vinculada a ese jugador
+            ConnectDB.sessionData sesion = new ConnectDB.sessionData
+            {
+                id_player = idJugador,
+                survived_days = currentDay,
+                time_day = dayTimer
+            };
+            ConnectDB.Sesion(sesion);
+
+            // 4. Cargamos la sesiï¿½n ANTES de guardar el estado para obtener el 'id_session' real
+            ConnectDB.sessionData? sesionGuardada = ConnectDB.CargarSesion(idJugador);
+            if (sesionGuardada.HasValue)
+            {
+                sessionId = sesionGuardada.Value.id;
+
+                // 5. Ahora sï¿½ guardamos el estado usando el 'sessionId' real que corresponde a este jugador
+                ConnectDB.playerStateData sesion2 = new ConnectDB.playerStateData
+                {
+                    id_session = sessionId,
+                    energy = (int)playerEnergy,
+                    health = (int)playerHealth,
+                    hunger = (int)playerHunger,
+                    moral = playerMoral
+                };
+
+                ConnectDB.playerState(sesion2);
+            }
+            ConnectDB.sesionResultData resultado = new ConnectDB.sesionResultData
+            {
+                id_session = sessionId,
+                total_days = currentDay > 0 ? currentDay : 1, // Evita error con el CHECK (total_days > 0) de MySQL
+                remain_resources = treeCount + rockCount + sandCount + meatCount, // Reemplazï¿½ por tu variable de recursos restantes
+                score = 67 // Reemplazï¿½ por tu variable de puntaje
+            };
+            ConnectDB.sesionResult(resultado);
+            ConnectDB.actionLogData registroAccion = new ConnectDB.actionLogData
+            {
+                id_session = sessionId,
+                id_actionTypes = 1, // El ID de la acciï¿½n en tu tabla actionTypes (ej. 1 = Comer)
+                day = currentDay,
+                result = "nose"       // Mï¿½ximo 21 caracteres (ej. "Exito", "Fallo", "+20 Energia")
+            };
+
+            ConnectDB.actionLogs(registroAccion);
+
+            // Guardar oveja y toro
+            ConnectDB.mapAnimals(new ConnectDB.mapAnimalsData
+            {
+                id_session = sessionId,
+                name = "oveja",
+                axisX = (int)oveja.Posicion.X,
+                axisY = (int)oveja.Posicion.Y,
+                active = oveja.Estado,
+                health = oveja.Vida
+            });
+            
+            ConnectDB.mapAnimals(new ConnectDB.mapAnimalsData
+            {
+                id_session = sessionId,
+                name = "toro",
+                axisX = (int)toro.Posicion.X,
+                axisY = (int)toro.Posicion.Y,
+                active = toro.Estado,
+                health = toro.Vida
+            });
+
+            GuardarTodosLosRecursos(sessionId);
+        }
+
         private void CargarPartida(string nombreJugador)
         {
             if (string.IsNullOrWhiteSpace(nombreJugador))
@@ -253,62 +420,120 @@ namespace Survival_Story
 
             ConnectDB.playerData? jugadorGuardado = ConnectDB.CargarJugador(nombreLimpio);
 
-            if (jugadorGuardado.HasValue)
+            if (!jugadorGuardado.HasValue)
             {
-                playerId = jugadorGuardado.Value.id;
-                playerPosition = new Vector2(jugadorGuardado.Value.axisX, jugadorGuardado.Value.axisY);
+                ResetearEstadoInicial(limpiarIds: true);
+                System.Diagnostics.Debug.WriteLine($"Jugador '{playerName}' sin perfil previo; partida nueva.");
+                return;
+            }
 
-                ConnectDB.sessionData? sesionGuardada = ConnectDB.CargarSesion(jugadorGuardado.Value.id);
+            playerId = jugadorGuardado.Value.id;
+            playerPosition = new Vector2(jugadorGuardado.Value.axisX, jugadorGuardado.Value.axisY);
 
-                if (sesionGuardada.HasValue)
-                {
-                    sessionId = sesionGuardada.Value.id;
-                    currentDay = sesionGuardada.Value.survived_days;
-                    dayTimer = sesionGuardada.Value.time_day;
-                    ConnectDB.playerStateData? estadoGuardado = ConnectDB.CargarEstadoJugador(sessionId);
+            ConnectDB.sessionData? sesionGuardada = ConnectDB.CargarSesion(playerId);
 
-                    if (estadoGuardado.HasValue)
-                    {
-                        playerHealth = estadoGuardado.Value.health;
-                        playerHunger = estadoGuardado.Value.hunger;
-                        playerEnergy = estadoGuardado.Value.energy;
-                        playerMoral = estadoGuardado.Value.moral;
-                    }
-                    else
-                    {
-                        playerHealth = 100f;
-                        playerHunger = 100f;
-                        playerEnergy = 100f;
-                        playerMoral = "Bueno";
-                    }
-                }
-                else
-                {
-                    sessionId = 0;
-                    currentDay = 1;
-                    dayTimer = 0f;
-                    playerHealth = 100f;
-                    playerHunger = 100f;
-                    playerEnergy = 100f;
-                    playerMoral = "Bueno";
-                }
+            if (!sesionGuardada.HasValue)
+            {
+                sessionId = 0;
+                ResetearEstadoInicial(limpiarIds: false);
+                System.Diagnostics.Debug.WriteLine($"Jugador '{playerName}' sin sesiÃ³n previa; dÃ­a 1.");
+                return;
+            }
 
-                System.Diagnostics.Debug.WriteLine("Partida cargada.");
+            sessionId = sesionGuardada.Value.id;
+            currentDay = sesionGuardada.Value.survived_days;
+            dayTimer = sesionGuardada.Value.time_day;
+            isNight = dayTimer >= (dayDuration / 2f);
+            isDead = false;
+
+            ConnectDB.playerStateData? estadoGuardado = ConnectDB.CargarEstadoJugador(sessionId);
+
+            if (estadoGuardado.HasValue)
+            {
+                playerHealth = estadoGuardado.Value.health;
+                playerHunger = estadoGuardado.Value.hunger;
+                playerEnergy = estadoGuardado.Value.energy;
+                playerMoral = string.IsNullOrWhiteSpace(estadoGuardado.Value.moral)
+                    ? "Bueno"
+                    : estadoGuardado.Value.moral;
             }
             else
             {
-                playerId = 0;
-                sessionId = 0;
-                playerPosition = new Vector2(710, 710);
-                currentDay = 1;
-                dayTimer = 0f;
                 playerHealth = 100f;
                 playerHunger = 100f;
                 playerEnergy = 100f;
                 playerMoral = "Bueno";
             }
-        }
 
+            List<ConnectDB.mapAnimalsData> animalesGuardados = ConnectDB.CargarMapaAnimales(sessionId);
+            foreach (ConnectDB.mapAnimalsData animal in animalesGuardados)
+            {
+                if (animal.name == "oveja")
+                {
+                    oveja.Posicion = new Vector2(animal.axisX, animal.axisY);
+                    oveja.Estado = animal.active;
+                    oveja.Vida = animal.health;
+                }
+                else if (animal.name == "toro")
+                {
+                    toro.Posicion = new Vector2(animal.axisX, animal.axisY);
+                    toro.Estado = animal.active;
+                    toro.Vida = animal.health;
+                }
+            }
+
+            List<ConnectDB.mapResourcesData> recursosGuardados = ConnectDB.CargarMapaRecursos(sessionId);
+            if (recursosGuardados.Count > 0)
+            {
+                List<Vector2> nuevasRocasPos = new List<Vector2>();
+                List<int> nuevosRocasEstado = new List<int>();
+
+                List<Vector2> nuevosArbolesPos = new List<Vector2>();
+                List<int> nuevosArbolesEstado = new List<int>();
+
+                List<Vector2> nuevasArenasPos = new List<Vector2>();
+                List<int> nuevasArenasEstado = new List<int>();
+
+                foreach (ConnectDB.mapResourcesData res in recursosGuardados)
+                {
+                    if (res.name == "rock")
+                    {
+                        nuevasRocasPos.Add(new Vector2(res.axisX, res.axisY));
+                        nuevosRocasEstado.Add(res.active);
+                    }
+                    else if (res.name == "tree")
+                    {
+                        nuevosArbolesPos.Add(new Vector2(res.axisX, res.axisY));
+                        nuevosArbolesEstado.Add(res.active);
+                    }
+                    else if (res.name == "sand")
+                    {
+                        nuevasArenasPos.Add(new Vector2(res.axisX, res.axisY));
+                        nuevasArenasEstado.Add(res.active);
+                    }
+                }
+
+                if (nuevasRocasPos.Count > 0)
+                {
+                    rockPosition = nuevasRocasPos.ToArray();
+                    rockState = nuevosRocasEstado.ToArray();
+                }
+
+                if (nuevosArbolesPos.Count > 0)
+                {
+                    treePosition = nuevosArbolesPos.ToArray();
+                    treeState = nuevosArbolesEstado.ToArray();
+                }
+
+                if (nuevasArenasPos.Count > 0)
+                {
+                    sandPosition = nuevasArenasPos.ToArray();
+                    sandState = nuevasArenasEstado.ToArray();
+                }
+            }
+
+            System.Diagnostics.Debug.WriteLine($"Partida cargada para '{playerName}' (sessionId={sessionId}).");
+        }
         public class Camera2D
         {
             public Matrix Transform { get; private set; }
@@ -376,7 +601,9 @@ namespace Survival_Story
                 LayerDepth = 0.297f,
                 ColumnasSprite = 3,
                 FilasSprite = 8,
-                DropItemId = 4
+                DropItemId = 4,
+                DanioContacto = 0f,
+                AttackCooldown = 0f
             };
 
             toro = new AnimalData
@@ -396,7 +623,9 @@ namespace Survival_Story
                 LayerDepth = 0.296f,
                 ColumnasSprite = 3,
                 FilasSprite = 4,
-                DropItemId = 4
+                DropItemId = 4,
+                DanioContacto = 15f,
+                AttackCooldown = 0f
             };
 
             menuOpen = true;
@@ -598,6 +827,8 @@ namespace Survival_Story
             }
         }
 
+        private const float UmbralNocheOscura = 0.65f;
+
         void timeDay(GameTime gameTime)
         {
             float deltaTime = (float)gameTime.ElapsedGameTime.TotalSeconds;
@@ -607,7 +838,10 @@ namespace Survival_Story
                 dayTimer = 0f;
                 currentDay++;
             }
-            isNight = dayTimer >= (dayDuration / 2f);
+
+            float nightIntensity = ObtenerIntensidadNoche();
+            isNight = nightIntensity >= UmbralNocheOscura;
+
             if (isNight)
             {
                 playerHealth -= 5f * deltaTime;
@@ -734,75 +968,6 @@ namespace Survival_Story
             }
         }
         // [FIN HORNO COLA CIRCULAR - LOGICA FIFO]
-
-        private void GuardarPartida()
-        {
-            if (string.IsNullOrWhiteSpace(playerName))
-                return;
-
-            // 1. Guardamos los datos del jugador
-            ConnectDB.playerData perfil = new ConnectDB.playerData
-            {
-                name = playerName.Trim(),
-                axisX = (int)playerPosition.X,
-                axisY = (int)playerPosition.Y
-            };
-            ConnectDB.Jugador(perfil);
-
-            // 2. Obtenemos el ID real del jugador recién guardado/actualizado
-            int idJugador = ConnectDB.ObtenerIdJugador(perfil.name);
-            if (idJugador <= 0)
-            {
-                return;
-            }
-            playerId = idJugador;
-
-            // 3. Guardamos o actualizamos la sesión vinculada a ese jugador
-            ConnectDB.sessionData sesion = new ConnectDB.sessionData
-            {
-                id_player = idJugador,
-                survived_days = currentDay,
-                time_day = dayTimer
-            };
-            ConnectDB.Sesion(sesion);
-
-            // 4. Cargamos la sesión ANTES de guardar el estado para obtener el 'id_session' real
-            ConnectDB.sessionData? sesionGuardada = ConnectDB.CargarSesion(idJugador);
-            if (sesionGuardada.HasValue)
-            {
-                sessionId = sesionGuardada.Value.id;
-
-                // 5. Ahora sí guardamos el estado usando el 'sessionId' real que corresponde a este jugador
-                ConnectDB.playerStateData sesion2 = new ConnectDB.playerStateData
-                {
-                    id_session = sessionId,
-                    energy = (int)playerEnergy,
-                    health = (int)playerHealth,
-                    hunger = (int)playerHunger,
-                    moral = playerMoral
-                };
-
-                ConnectDB.playerState(sesion2);
-            }
-            ConnectDB.sesionResultData resultado = new ConnectDB.sesionResultData
-            {
-                id_session = sessionId,
-                total_days = currentDay > 0 ? currentDay : 1, // Evita error con el CHECK (total_days > 0) de MySQL
-                remain_resources = treeCount + rockCount + sandCount + meatCount, // Reemplazá por tu variable de recursos restantes
-                score = 67 // Reemplazá por tu variable de puntaje
-            };
-            ConnectDB.sesionResult(resultado);
-            ConnectDB.actionLogData registroAccion = new ConnectDB.actionLogData
-            {
-                id_session = sessionId,
-                id_actionTypes = 1, // El ID de la acción en tu tabla actionTypes (ej. 1 = Comer)
-                day = currentDay,
-                result = "nose"       // Máximo 21 caracteres (ej. "Exito", "Fallo", "+20 Energia")
-            };
-
-            ConnectDB.actionLogs(registroAccion);
-        }
-
 
         private void ActualizarAtaqueAnimal(GameTime gameTime, ref AnimalData animal)
         {
@@ -1021,6 +1186,7 @@ namespace Survival_Story
                 // [INICIO HORNO COLA CIRCULAR - LLAMADA EN UPDATE]
                 ActualizarHorno(gameTime);
                 // [FIN HORNO COLA CIRCULAR - LLAMADA EN UPDATE]
+                ActualizarDanioContactoAnimal(gameTime, ref toro);
 
                 ActualizarAtaqueAnimal(gameTime, ref oveja);
                 ActualizarAtaqueAnimal(gameTime, ref toro);
@@ -1116,6 +1282,15 @@ namespace Survival_Story
             }
         }
 
+        private float ObtenerIntensidadNoche()
+        {
+            if (dayDuration <= 0f)
+                return 0f;
+
+            float dayProgress = dayTimer / dayDuration;
+            return (MathF.Sin(dayProgress * MathF.PI * 2f - MathF.PI / 2f) + 1f) / 2f;
+        }
+
         protected override void Draw(GameTime gameTime)
         {
             GraphicsDevice.Clear(Color.CornflowerBlue);
@@ -1205,8 +1380,7 @@ namespace Survival_Story
             _spriteBatch.Begin(SpriteSortMode.FrontToBack, BlendState.AlphaBlend, samplerState: SamplerState.PointClamp);
             Color colorDay = Color.Transparent;
             Color colorNight = new Color(10, 15, 45) * 0.75f;
-            float dayProgress = dayTimer / dayDuration;
-            float nightIntensity = (MathF.Sin(dayProgress * MathF.PI * 2f - MathF.PI / 2f) + 1f) / 2f;
+            float nightIntensity = ObtenerIntensidadNoche();
             Color actualTime = Color.Lerp(colorDay, colorNight, nightIntensity);
             Rectangle fullScreen = new Rectangle(0, 0, GraphicsDevice.Viewport.Width, GraphicsDevice.Viewport.Height);
             _spriteBatch.Draw(_mapNight, fullScreen, null, actualTime, 0.0f, Vector2.Zero, SpriteEffects.None, 0.01f);
@@ -1476,7 +1650,7 @@ namespace Survival_Story
                     {
                         if (selectedSlotFila == -1 && selectedSlotCol == -1)
                         {
-                            // Solo selecciona si el slot tiene algún ítem
+                            // Solo selecciona si el slot tiene algï¿½n ï¿½tem
                             if (inventoryStorage[fila, col] != 0)
                             {
                                 selectedSlotFila = fila;
@@ -1491,7 +1665,7 @@ namespace Survival_Story
                         }
                         else
                         {
-                            // Intercambia o mueve al slot destino (vacío o con otro ítem)
+                            // Intercambia o mueve al slot destino (vacï¿½o o con otro ï¿½tem)
                             int itemOrigen = inventoryStorage[selectedSlotFila, selectedSlotCol];
                             int itemDestino = inventoryStorage[fila, col];
 
@@ -1579,6 +1753,47 @@ namespace Survival_Story
                 3 => new Vector2(0, -1),
                 _ => Vector2.Zero
             };
+        }
+        private void ActualizarDanioContactoAnimal(GameTime gameTime, ref AnimalData animal)
+        {
+            if (animal.Estado != 1 || animal.DanioContacto <= 0f)
+                return;
+
+            float delta = (float)gameTime.ElapsedGameTime.TotalSeconds;
+            if (animal.AttackCooldown > 0f)
+                animal.AttackCooldown -= delta;
+
+            if (animal.AttackCooldown <= 0f)
+            {
+                Rectangle jugadorHitbox = new Rectangle(
+                    (int)playerPosition.X,
+                    (int)playerPosition.Y,
+                    playerWidth,
+                    playerHeight
+                );
+
+                Rectangle toroHitbox = new Rectangle(
+                    (int)animal.Posicion.X,
+                    (int)animal.Posicion.Y,
+                    64,
+                    64
+                );
+
+                if (jugadorHitbox.Intersects(toroHitbox))
+                {
+                    playerHealth -= animal.DanioContacto;
+                    playerHealth = MathHelper.Clamp(playerHealth, 0f, 100f);
+                    animal.AttackCooldown = 1.0f; // 1 segundo entre golpes para que sea justo
+
+                    RegistrarAccion($"El toro te golpeo (-{(int)animal.DanioContacto} salud)");
+
+                    if (playerHealth <= 0f)
+                    {
+                        playerHealth = 0f;
+                        isDead = true;
+                    }
+                }
+            }
         }
 
         private void ActualizarIAAnimal(GameTime gameTime, ref AnimalData animal)
