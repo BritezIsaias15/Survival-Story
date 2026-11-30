@@ -139,6 +139,14 @@ namespace Survival_Story
         private string avisoPuertaCasa = string.Empty;
         // [FIN EN CASA - VARIABLES]
 
+        // [INICIO CHIMENEA CASA - VARIABLES]
+        private bool chimeneaEncendida = false;
+        private float chimeneaTimer = 0f;
+        private float chimeneaDuracion = 15.0f;
+        private Rectangle chimeneaBounds = new Rectangle(200 + 71 * 2, 150 + 12, 71, 56);
+        private string avisoChimenea = string.Empty;
+        // [FIN CHIMENEA CASA - VARIABLES]
+
         // [INICIO HORNO COLA CIRCULAR - ESTRUCTURA Y VARIABLES]
         private struct HornoItem
         {
@@ -162,8 +170,16 @@ namespace Survival_Story
         private Texture2D _vidrio;
         // [FIN HORNO TEXTURAS COCINADOS - VARIABLES]
 
-        private AnimalData oveja;
-        private AnimalData toro;
+        // [INICIO SPAWN ANIMALES - VARIABLES Y LIMITES]
+        private List<AnimalData> ovejas = new List<AnimalData>();
+        private List<AnimalData> toros = new List<AnimalData>();
+        private const int MaxOvejasActivas = 6;
+        private const int MaxTorosActivos = 4;
+        private float animalSpawnTimer = 0f;
+        private float animalSpawnInterval = 4.0f;
+        private float animalSpawnChance = 0.65f;
+        // [FIN SPAWN ANIMALES - VARIABLES Y LIMITES]
+
         private Vector2 casaPosition;
 
         private Vector2 movement, toolPosition;
@@ -223,6 +239,256 @@ namespace Survival_Story
             IsMouseVisible = true;
             Window.TextInput += OnTextInput;
         }
+
+        // [INICIO SPAWN ANIMALES - METODOS]
+        private AnimalData CrearOveja(Vector2 posicion)
+        {
+            return new AnimalData
+            {
+                Nombre = "la oveja",
+                Posicion = posicion,
+                Estado = 1,
+                Vida = 3,
+                Esperando = true,
+                Delay = 1f,
+                Frame = 1,
+                AnimSpeed = 0.12f,
+                MoveDuration = 0.3f,
+                HuyeDelJugador = true,
+                FilasPorDireccion = new int[] { 2, 6, 0, 4 },
+                OffsetVisual = new Vector2(12, 7),
+                LayerDepth = 0.297f,
+                ColumnasSprite = 3,
+                FilasSprite = 8,
+                DropItemId = 4,
+                DanioContacto = 0f,
+                AttackCooldown = 0f,
+                HitCooldown = 0f,
+                SpriteSheet = _oveja,
+                DropTexture = _meatDrop
+            };
+        }
+
+        private AnimalData CrearToro(Vector2 posicion)
+        {
+            return new AnimalData
+            {
+                Nombre = "el toro",
+                Posicion = posicion,
+                Estado = 1,
+                Vida = 5,
+                Esperando = true,
+                Delay = 1f,
+                Frame = 1,
+                AnimSpeed = 0.12f,
+                MoveDuration = 0.3f,
+                HuyeDelJugador = false,
+                FilasPorDireccion = new int[] { 1, 3, 0, 2 },
+                OffsetVisual = new Vector2(2, 2),
+                LayerDepth = 0.296f,
+                ColumnasSprite = 3,
+                FilasSprite = 4,
+                DropItemId = 4,
+                DanioContacto = 15f,
+                AttackCooldown = 0f,
+                HitCooldown = 0f,
+                SpriteSheet = _toro,
+                DropTexture = _meatDrop
+            };
+        }
+
+        private int ContarAnimalesActivos(List<AnimalData> lista)
+        {
+            int total = 0;
+            for (int i = 0; i < lista.Count; i++)
+            {
+                if (lista[i].Estado == 1 || lista[i].Estado == 2)
+                {
+                    total++;
+                }
+            }
+            return total;
+        }
+
+        private void LimpiarAnimalesInactivos()
+        {
+            ovejas.RemoveAll(a => a.Estado == 0);
+            toros.RemoveAll(a => a.Estado == 0);
+        }
+
+        private bool BuscarPosicionSpawnValida(out Vector2 posicionEncontrada)
+        {
+            posicionEncontrada = Vector2.Zero;
+            Rectangle jugadorCerca = new Rectangle(
+                (int)playerPosition.X - Epos(2),
+                (int)playerPosition.Y - Epos(2),
+                playerWidth + Epos(4),
+                playerHeight + Epos(4)
+            );
+
+            for (int intento = 0; intento < 25; intento++)
+            {
+                int col = _random.Next(7, 33);
+                int fila = _random.Next(5, 31);
+                Vector2 candidata = pos(col, fila);
+
+                if (!PuedeMoverAnimal(candidata))
+                    continue;
+
+                Rectangle candidataBox = new Rectangle((int)candidata.X, (int)candidata.Y, 64, 64);
+                if (jugadorCerca.Intersects(candidataBox))
+                    continue;
+
+                bool chocaConAnimal = false;
+                for (int i = 0; i < ovejas.Count; i++)
+                {
+                    if (ovejas[i].Estado == 1 && candidataBox.Intersects(new Rectangle((int)ovejas[i].Posicion.X, (int)ovejas[i].Posicion.Y, 64, 64)))
+                    {
+                        chocaConAnimal = true;
+                        break;
+                    }
+                }
+                if (chocaConAnimal) continue;
+
+                for (int i = 0; i < toros.Count; i++)
+                {
+                    if (toros[i].Estado == 1 && candidataBox.Intersects(new Rectangle((int)toros[i].Posicion.X, (int)toros[i].Posicion.Y, 64, 64)))
+                    {
+                        chocaConAnimal = true;
+                        break;
+                    }
+                }
+                if (chocaConAnimal) continue;
+
+                posicionEncontrada = candidata;
+                return true;
+            }
+
+            return false;
+        }
+
+        private void ActualizarSpawnAnimales(GameTime gameTime)
+        {
+            if (enCasa)
+                return;
+
+            LimpiarAnimalesInactivos();
+
+            float delta = (float)gameTime.ElapsedGameTime.TotalSeconds;
+            animalSpawnTimer += delta;
+
+            if (animalSpawnTimer < animalSpawnInterval)
+                return;
+
+            animalSpawnTimer = 0f;
+
+            if (_random.NextDouble() > animalSpawnChance)
+                return;
+
+            int ovejasActivas = ContarAnimalesActivos(ovejas);
+            int torosActivos = ContarAnimalesActivos(toros);
+
+            bool puedeSpawnearOveja = ovejasActivas < MaxOvejasActivas;
+            bool puedeSpawnearToro = torosActivos < MaxTorosActivos;
+
+            if (!puedeSpawnearOveja && !puedeSpawnearToro)
+                return;
+
+            bool elegirOveja;
+            if (puedeSpawnearOveja && puedeSpawnearToro)
+                elegirOveja = _random.Next(0, 100) < 65;
+            else
+                elegirOveja = puedeSpawnearOveja;
+
+            if (BuscarPosicionSpawnValida(out Vector2 spawnPos))
+            {
+                if (elegirOveja)
+                {
+                    ovejas.Add(CrearOveja(spawnPos));
+                }
+                else
+                {
+                    toros.Add(CrearToro(spawnPos));
+                }
+            }
+        }
+        // [FIN SPAWN ANIMALES - METODOS]
+
+        // [INICIO CHIMENEA CASA - LOGICA]
+        private bool ConsumirUnaMadera()
+        {
+            for (int fila = 0; fila < inventoryStorage.GetLength(0); fila++)
+            {
+                for (int col = 0; col < inventoryStorage.GetLength(1); col++)
+                {
+                    if (inventoryStorage[fila, col] == 1)
+                    {
+                        inventoryStorage[fila, col] = 0;
+                        if (selectedSlotFila == fila && selectedSlotCol == col)
+                        {
+                            selectedSlotFila = -1;
+                            selectedSlotCol = -1;
+                        }
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private void ActualizarChimenea(GameTime gameTime)
+        {
+            float delta = (float)gameTime.ElapsedGameTime.TotalSeconds;
+            avisoChimenea = string.Empty;
+
+            if (chimeneaEncendida)
+            {
+                chimeneaTimer -= delta;
+                if (chimeneaTimer <= 0f)
+                {
+                    chimeneaTimer = 0f;
+                    chimeneaEncendida = false;
+                    RegistrarAccion("Se apago la chimenea");
+                }
+            }
+
+            if (!enCasa)
+                return;
+
+            Rectangle playerHitbox = new Rectangle((int)playerPosition.X, (int)playerPosition.Y, playerWidth, playerHeight);
+            Rectangle zonaInteraccionChimenea = new Rectangle(
+                chimeneaBounds.X - 24,
+                chimeneaBounds.Y - 24,
+                chimeneaBounds.Width + 48,
+                chimeneaBounds.Height + 48
+            );
+
+            if (playerHitbox.Intersects(zonaInteraccionChimenea))
+            {
+                if (!chimeneaEncendida)
+                {
+                    avisoChimenea = "Presiona F para encender chimenea (1 madera)";
+                    if (_curKS.IsKeyDown(Keys.F) && _oldKS.IsKeyUp(Keys.F))
+                    {
+                        if (ConsumirUnaMadera())
+                        {
+                            chimeneaEncendida = true;
+                            chimeneaTimer = chimeneaDuracion;
+                            RegistrarAccion("Encendio la chimenea");
+                        }
+                        else
+                        {
+                            MostrarError("No tienes madera");
+                        }
+                    }
+                }
+                else
+                {
+                    avisoChimenea = $"Chimenea encendida ({(int)Math.Ceiling(chimeneaTimer)}s)";
+                }
+            }
+        }
+        // [FIN CHIMENEA CASA - LOGICA]
 
         private bool PuedeUsarPuertaCasa(out bool entrando)
         {
@@ -367,6 +633,9 @@ namespace Survival_Story
 
             enCasa = false;
             avisoPuertaCasa = string.Empty;
+            avisoChimenea = string.Empty;
+            chimeneaEncendida = false;
+            chimeneaTimer = 0f;
             currentDay = 1;
             dayTimer = 0f;
             isNight = false;
@@ -439,7 +708,6 @@ namespace Survival_Story
 
             Vector2 posJugadorGuardar = enCasa ? posicionExteriorJugador : playerPosition;
 
-            // 1. Guardamos los datos del jugador
             ConnectDB.playerData perfil = new ConnectDB.playerData
             {
                 name = playerName.Trim(),
@@ -448,7 +716,6 @@ namespace Survival_Story
             };
             ConnectDB.Jugador(perfil);
 
-            // 2. Obtenemos el ID real del jugador recién guardado/actualizado
             int idJugador = ConnectDB.ObtenerIdJugador(perfil.name);
             if (idJugador <= 0)
             {
@@ -456,7 +723,6 @@ namespace Survival_Story
             }
             playerId = idJugador;
 
-            // 3. Guardamos o actualizamos la sesión vinculada a ese jugador
             ConnectDB.sessionData sesion = new ConnectDB.sessionData
             {
                 id_player = idJugador,
@@ -465,13 +731,11 @@ namespace Survival_Story
             };
             ConnectDB.Sesion(sesion);
 
-            // 4. Cargamos la sesión ANTES de guardar el estado para obtener el 'id_session' real
             ConnectDB.sessionData? sesionGuardada = ConnectDB.CargarSesion(idJugador);
             if (sesionGuardada.HasValue)
             {
                 sessionId = sesionGuardada.Value.id;
 
-                // 5. Guardamos el estado usando el 'sessionId' real
                 ConnectDB.playerStateData sesion2 = new ConnectDB.playerStateData
                 {
                     id_session = sessionId,
@@ -500,26 +764,31 @@ namespace Survival_Story
                 };
                 ConnectDB.actionLogs(registroAccion);
 
-                // Guardar oveja y toro
-                ConnectDB.mapAnimals(new ConnectDB.mapAnimalsData
+                if (ovejas.Count > 0)
                 {
-                    id_session = sessionId,
-                    name = "oveja",
-                    axisX = (int)oveja.Posicion.X,
-                    axisY = (int)oveja.Posicion.Y,
-                    active = oveja.Estado,
-                    health = oveja.Vida
-                });
+                    ConnectDB.mapAnimals(new ConnectDB.mapAnimalsData
+                    {
+                        id_session = sessionId,
+                        name = "oveja",
+                        axisX = (int)ovejas[0].Posicion.X,
+                        axisY = (int)ovejas[0].Posicion.Y,
+                        active = ovejas[0].Estado,
+                        health = ovejas[0].Vida
+                    });
+                }
 
-                ConnectDB.mapAnimals(new ConnectDB.mapAnimalsData
+                if (toros.Count > 0)
                 {
-                    id_session = sessionId,
-                    name = "toro",
-                    axisX = (int)toro.Posicion.X,
-                    axisY = (int)toro.Posicion.Y,
-                    active = toro.Estado,
-                    health = toro.Vida
-                });
+                    ConnectDB.mapAnimals(new ConnectDB.mapAnimalsData
+                    {
+                        id_session = sessionId,
+                        name = "toro",
+                        axisX = (int)toros[0].Posicion.X,
+                        axisY = (int)toros[0].Posicion.Y,
+                        active = toros[0].Estado,
+                        health = toros[0].Vida
+                    });
+                }
 
                 GuardarTodosLosRecursos(sessionId);
             }
@@ -536,6 +805,7 @@ namespace Survival_Story
             playerName = nombreLimpio;
             enCasa = false;
             avisoPuertaCasa = string.Empty;
+            avisoChimenea = string.Empty;
 
             ConnectDB.playerData? jugadorGuardado = ConnectDB.CargarJugador(nombreLimpio);
 
@@ -587,17 +857,21 @@ namespace Survival_Story
             List<ConnectDB.mapAnimalsData> animalesGuardados = ConnectDB.CargarMapaAnimales(sessionId);
             foreach (ConnectDB.mapAnimalsData animal in animalesGuardados)
             {
-                if (animal.name == "oveja")
+                if (animal.name == "oveja" && ovejas.Count > 0)
                 {
-                    oveja.Posicion = new Vector2(animal.axisX, animal.axisY);
-                    oveja.Estado = animal.active;
-                    oveja.Vida = animal.health;
+                    var item = ovejas[0];
+                    item.Posicion = new Vector2(animal.axisX, animal.axisY);
+                    item.Estado = animal.active;
+                    item.Vida = animal.health;
+                    ovejas[0] = item;
                 }
-                else if (animal.name == "toro")
+                else if (animal.name == "toro" && toros.Count > 0)
                 {
-                    toro.Posicion = new Vector2(animal.axisX, animal.axisY);
-                    toro.Estado = animal.active;
-                    toro.Vida = animal.health;
+                    var item = toros[0];
+                    item.Posicion = new Vector2(animal.axisX, animal.axisY);
+                    item.Estado = animal.active;
+                    item.Vida = animal.health;
+                    toros[0] = item;
                 }
             }
 
@@ -702,50 +976,6 @@ namespace Survival_Story
             hornoCount = 0;
             hornoListos.Clear();
             // [FIN HORNO COLA CIRCULAR - REINICIAR]
-
-            oveja = new AnimalData
-            {
-                Nombre = "la oveja",
-                Posicion = pos(12, 12),
-                Estado = 1,
-                Vida = 3,
-                Esperando = true,
-                Delay = 1f,
-                Frame = 1,
-                AnimSpeed = 0.12f,
-                MoveDuration = 0.3f,
-                HuyeDelJugador = true,
-                FilasPorDireccion = new int[] { 2, 6, 0, 4 },
-                OffsetVisual = new Vector2(12, 7),
-                LayerDepth = 0.297f,
-                ColumnasSprite = 3,
-                FilasSprite = 8,
-                DropItemId = 4,
-                DanioContacto = 0f,
-                AttackCooldown = 0f
-            };
-
-            toro = new AnimalData
-            {
-                Nombre = "el toro",
-                Posicion = pos(20, 20),
-                Estado = 1,
-                Vida = 5,
-                Esperando = true,
-                Delay = 1f,
-                Frame = 1,
-                AnimSpeed = 0.12f,
-                MoveDuration = 0.3f,
-                HuyeDelJugador = false,
-                FilasPorDireccion = new int[] { 1, 3, 0, 2 },
-                OffsetVisual = new Vector2(2, 2),
-                LayerDepth = 0.296f,
-                ColumnasSprite = 3,
-                FilasSprite = 4,
-                DropItemId = 4,
-                DanioContacto = 15f,
-                AttackCooldown = 0f
-            };
 
             menuOpen = true;
             isDead = false;
@@ -856,6 +1086,14 @@ namespace Survival_Story
                 sandState[i] = 1;
             }
 
+            // [INICIO SPAWN ANIMALES - INICIALES]
+            ovejas.Clear();
+            toros.Clear();
+            ovejas.Add(CrearOveja(pos(12, 12)));
+            toros.Add(CrearToro(pos(20, 20)));
+            animalSpawnTimer = 0f;
+            // [FIN SPAWN ANIMALES - INICIALES]
+
             playerTimer = 0;
             threshold = 250;
             base.Initialize();
@@ -901,10 +1139,23 @@ namespace Survival_Story
 
             _tabla = Content.Load<Texture2D>("assets/images/tabla");
 
-            oveja.SpriteSheet = _oveja;
-            oveja.DropTexture = _meatDrop;
-            toro.SpriteSheet = _toro;
-            toro.DropTexture = _meatDrop;
+            // [INICIO SPAWN ANIMALES - ASIGNAR TEXTURAS]
+            for (int i = 0; i < ovejas.Count; i++)
+            {
+                var item = ovejas[i];
+                item.SpriteSheet = _oveja;
+                item.DropTexture = _meatDrop;
+                ovejas[i] = item;
+            }
+
+            for (int i = 0; i < toros.Count; i++)
+            {
+                var item = toros[i];
+                item.SpriteSheet = _toro;
+                item.DropTexture = _meatDrop;
+                toros[i] = item;
+            }
+            // [FIN SPAWN ANIMALES - ASIGNAR TEXTURAS]
 
             playerRectangle = new Rectangle[8, 3];
             int spriteWidth = 32;
@@ -964,10 +1215,12 @@ namespace Survival_Story
             float nightIntensity = ObtenerIntensidadNoche();
             isNight = nightIntensity >= UmbralNocheOscura;
 
-            if (isNight && !enCasa)
+            // [INICIO CHIMENEA CASA - PROTECCION NOCTURNA]
+            if (isNight && !enCasa && !chimeneaEncendida)
             {
                 playerHealth -= 5f * deltaTime;
             }
+            // [FIN CHIMENEA CASA - PROTECCION NOCTURNA]
         }
 
         // [INICIO LLUVIA - LOGICA DE CLIMA Y GOTAS]
@@ -1286,16 +1539,34 @@ namespace Survival_Story
                 comerCarneCocinada();
                 movementPlayer(gameTime);
                 gestionarEntradaCasa();
+                ActualizarChimenea(gameTime);
                 actualizarHerramienta();
-                ActualizarIAAnimal(gameTime, ref oveja);
-                ActualizarIAAnimal(gameTime, ref toro);
+
+                // [INICIO SPAWN ANIMALES - UPDATE LISTAS]
+                ActualizarSpawnAnimales(gameTime);
+
+                for (int i = 0; i < ovejas.Count; i++)
+                {
+                    var animal = ovejas[i];
+                    ActualizarIAAnimal(gameTime, ref animal);
+                    ActualizarAtaqueAnimal(gameTime, ref animal);
+                    ovejas[i] = animal;
+                }
+
+                for (int i = 0; i < toros.Count; i++)
+                {
+                    var animal = toros[i];
+                    ActualizarIAAnimal(gameTime, ref animal);
+                    ActualizarDanioContactoAnimal(gameTime, ref animal);
+                    ActualizarAtaqueAnimal(gameTime, ref animal);
+                    toros[i] = animal;
+                }
+                // [FIN SPAWN ANIMALES - UPDATE LISTAS]
+
                 playerStats(gameTime);
                 timeDay(gameTime);
                 updateRain(gameTime);
                 ActualizarHorno(gameTime);
-                ActualizarDanioContactoAnimal(gameTime, ref toro);
-                ActualizarAtaqueAnimal(gameTime, ref oveja);
-                ActualizarAtaqueAnimal(gameTime, ref toro);
 
                 if (!enCasa)
                 {
@@ -1323,6 +1594,8 @@ namespace Survival_Story
                     isNight = false;
                     isDead = false;
                     enCasa = false;
+                    chimeneaEncendida = false;
+                    chimeneaTimer = 0f;
                     menuOpen = true;
                 }
             }
@@ -1382,8 +1655,22 @@ namespace Survival_Story
             checkDropPickup(playerHitbox, rockPosition, _rockDrop, rockState, ref rockCount, 2);
             checkDropPickup(playerHitbox, treePosition, _treeDrop, treeState, ref treeCount, 1);
             checkDropPickup(playerHitbox, sandPosition, _sandDrop, sandState, ref sandCount, 3);
-            RecogerDropAnimal(playerHitbox, ref oveja, ref meatCount);
-            RecogerDropAnimal(playerHitbox, ref toro, ref meatCount);
+
+            // [INICIO SPAWN ANIMALES - RECOGER DROPS]
+            for (int i = 0; i < ovejas.Count; i++)
+            {
+                var animal = ovejas[i];
+                RecogerDropAnimal(playerHitbox, ref animal, ref meatCount);
+                ovejas[i] = animal;
+            }
+
+            for (int i = 0; i < toros.Count; i++)
+            {
+                var animal = toros[i];
+                RecogerDropAnimal(playerHitbox, ref animal, ref meatCount);
+                toros[i] = animal;
+            }
+            // [FIN SPAWN ANIMALES - RECOGER DROPS]
         }
 
         private void drawResource(Texture2D res, Texture2D resDrop, Vector2[] resPosition, int[] resState)
@@ -1436,6 +1723,16 @@ namespace Survival_Story
                     }
                 }
 
+                // [INICIO CHIMENEA CASA - DIBUJAR CHIMENEA]
+                Color colorChimenea = chimeneaEncendida ? new Color(255, 120, 30) : new Color(90, 90, 95);
+                _spriteBatch.Draw(_pixel, chimeneaBounds, null, colorChimenea, 0f, Vector2.Zero, SpriteEffects.None, 0.16f);
+                if (chimeneaEncendida)
+                {
+                    Rectangle llamaRect = new Rectangle(chimeneaBounds.X + 18, chimeneaBounds.Y + 12, chimeneaBounds.Width - 36, chimeneaBounds.Height - 22);
+                    _spriteBatch.Draw(_pixel, llamaRect, null, new Color(255, 220, 70), 0f, Vector2.Zero, SpriteEffects.None, 0.17f);
+                }
+                // [FIN CHIMENEA CASA - DIBUJAR CHIMENEA]
+
                 _spriteBatch.Draw(_pixel, puertaSalidaCasa, null, new Color(60, 35, 15, 180), 0f, Vector2.Zero, SpriteEffects.None, 0.18f);
                 _spriteBatch.Draw(_player, playerPosition, playerRectangle[playerDirection, currentAnimationIndex], Color.White, 0f, Vector2.Zero, 2.0f, SpriteEffects.None, 0.3f);
 
@@ -1467,50 +1764,59 @@ namespace Survival_Story
                     _spriteBatch.Draw(_casa, casaPosition, null, Color.White, 0f, Vector2.Zero, 1f, SpriteEffects.None, 0.35f);
                 }
 
-                if (oveja.Estado == 1)
+                // [INICIO SPAWN ANIMALES - DIBUJAR LISTAS]
+                for (int i = 0; i < ovejas.Count; i++)
                 {
-                    Rectangle areaVision = Rectangle.Empty;
-                    switch (oveja.UltimoMov)
+                    var animal = ovejas[i];
+                    if (animal.Estado == 1)
                     {
-                        case 0:
-                            areaVision = new Rectangle((int)oveja.Posicion.X, (int)oveja.Posicion.Y - Epos(1), Epos(3), Epos(3));
-                            break;
-                        case 1:
-                            areaVision = new Rectangle((int)oveja.Posicion.X - Epos(2), (int)oveja.Posicion.Y - Epos(1), Epos(3), Epos(3));
-                            break;
-                        case 2:
-                            areaVision = new Rectangle((int)oveja.Posicion.X - Epos(1), (int)oveja.Posicion.Y, Epos(3), Epos(3));
-                            break;
-                        case 3:
-                            areaVision = new Rectangle((int)oveja.Posicion.X - Epos(1), (int)oveja.Posicion.Y - Epos(2), Epos(3), Epos(3));
-                            break;
+                        Rectangle areaVision = Rectangle.Empty;
+                        switch (animal.UltimoMov)
+                        {
+                            case 0:
+                                areaVision = new Rectangle((int)animal.Posicion.X, (int)animal.Posicion.Y - Epos(1), Epos(3), Epos(3));
+                                break;
+                            case 1:
+                                areaVision = new Rectangle((int)animal.Posicion.X - Epos(2), (int)animal.Posicion.Y - Epos(1), Epos(3), Epos(3));
+                                break;
+                            case 2:
+                                areaVision = new Rectangle((int)animal.Posicion.X - Epos(1), (int)animal.Posicion.Y, Epos(3), Epos(3));
+                                break;
+                            case 3:
+                                areaVision = new Rectangle((int)animal.Posicion.X - Epos(1), (int)animal.Posicion.Y - Epos(2), Epos(3), Epos(3));
+                                break;
+                        }
+                        _spriteBatch.Draw(_pixel, areaVision, null, new Color(255, 220, 80, 45), 0f, Vector2.Zero, SpriteEffects.None, 0.25f);
                     }
-                    _spriteBatch.Draw(_pixel, areaVision, null, new Color(255, 220, 80, 45), 0f, Vector2.Zero, SpriteEffects.None, 0.25f);
+                    DibujarAnimal(animal);
                 }
 
-                if (toro.Estado == 1)
+                for (int i = 0; i < toros.Count; i++)
                 {
-                    Rectangle areaVisionToro = Rectangle.Empty;
-                    switch (toro.UltimoMov)
+                    var animal = toros[i];
+                    if (animal.Estado == 1)
                     {
-                        case 0:
-                            areaVisionToro = new Rectangle((int)toro.Posicion.X, (int)toro.Posicion.Y - Epos(1), Epos(3), Epos(3));
-                            break;
-                        case 1:
-                            areaVisionToro = new Rectangle((int)toro.Posicion.X - Epos(2), (int)toro.Posicion.Y - Epos(1), Epos(3), Epos(3));
-                            break;
-                        case 2:
-                            areaVisionToro = new Rectangle((int)toro.Posicion.X - Epos(1), (int)toro.Posicion.Y, Epos(3), Epos(3));
-                            break;
-                        case 3:
-                            areaVisionToro = new Rectangle((int)toro.Posicion.X - Epos(1), (int)toro.Posicion.Y - Epos(2), Epos(3), Epos(3));
-                            break;
+                        Rectangle areaVisionToro = Rectangle.Empty;
+                        switch (animal.UltimoMov)
+                        {
+                            case 0:
+                                areaVisionToro = new Rectangle((int)animal.Posicion.X, (int)animal.Posicion.Y - Epos(1), Epos(3), Epos(3));
+                                break;
+                            case 1:
+                                areaVisionToro = new Rectangle((int)animal.Posicion.X - Epos(2), (int)animal.Posicion.Y - Epos(1), Epos(3), Epos(3));
+                                break;
+                            case 2:
+                                areaVisionToro = new Rectangle((int)animal.Posicion.X - Epos(1), (int)animal.Posicion.Y, Epos(3), Epos(3));
+                                break;
+                            case 3:
+                                areaVisionToro = new Rectangle((int)animal.Posicion.X - Epos(1), (int)animal.Posicion.Y - Epos(2), Epos(3), Epos(3));
+                                break;
+                        }
+                        _spriteBatch.Draw(_pixel, areaVisionToro, null, new Color(255, 70, 70, 55), 0f, Vector2.Zero, SpriteEffects.None, 0.251f);
                     }
-                    _spriteBatch.Draw(_pixel, areaVisionToro, null, new Color(255, 70, 70, 55), 0f, Vector2.Zero, SpriteEffects.None, 0.251f);
+                    DibujarAnimal(animal);
                 }
-
-                DibujarAnimal(oveja);
-                DibujarAnimal(toro);
+                // [FIN SPAWN ANIMALES - DIBUJAR LISTAS]
 
                 _spriteBatch.Draw(_player, playerPosition, playerRectangle[playerDirection, currentAnimationIndex], Color.White, 0.0f, Vector2.Zero, 2.0f, SpriteEffects.None, 0.298f);
                 if (toolEquipped[0])
@@ -1531,7 +1837,7 @@ namespace Survival_Story
             _spriteBatch.Begin(SpriteSortMode.FrontToBack, BlendState.AlphaBlend, samplerState: SamplerState.PointClamp);
             Color colorDay = Color.Transparent;
             Color colorNight = new Color(10, 15, 45) * 0.75f;
-            float nightIntensity = enCasa ? 0f : ObtenerIntensidadNoche();
+            float nightIntensity = (enCasa || chimeneaEncendida) ? 0f : ObtenerIntensidadNoche();
             Color actualTime = Color.Lerp(colorDay, colorNight, nightIntensity);
             Rectangle fullScreen = new Rectangle(0, 0, GraphicsDevice.Viewport.Width, GraphicsDevice.Viewport.Height);
             _spriteBatch.Draw(_mapNight, fullScreen, null, actualTime, 0.0f, Vector2.Zero, SpriteEffects.None, 0.01f);
@@ -1561,6 +1867,18 @@ namespace Survival_Story
                     : 0f;
                 string hornoTexto = $"Horno (FIFO): {hornoCount}/{HornoCapacidad} | Activo: {(int)(progresoActual * 100)}% | Listos: {hornoListos.Count} [F:Meter / G:Sacar]";
                 _spriteBatch.DrawString(_font, hornoTexto, new Vector2(20, 80), Color.White, 0f, Vector2.Zero, 0.9f, SpriteEffects.None, 0.85f);
+
+                // [INICIO CHIMENEA CASA - ESTADO HUD]
+                string estadoChimeneaTexto = chimeneaEncendida
+                    ? $"Chimenea: ENCENDIDA ({(int)Math.Ceiling(chimeneaTimer)}s)"
+                    : "Chimenea: APAGADA";
+                _spriteBatch.DrawString(_font, estadoChimeneaTexto, new Vector2(20, 106), chimeneaEncendida ? Color.Orange : Color.LightGray, 0f, Vector2.Zero, 0.9f, SpriteEffects.None, 0.85f);
+                // [FIN CHIMENEA CASA - ESTADO HUD]
+
+                // [INICIO SPAWN ANIMALES - HUD POBLACION]
+                string faunaTexto = $"Fauna: Ovejas {ContarAnimalesActivos(ovejas)}/{MaxOvejasActivas} | Toros {ContarAnimalesActivos(toros)}/{MaxTorosActivos}";
+                _spriteBatch.DrawString(_font, faunaTexto, new Vector2(20, 130), Color.White, 0f, Vector2.Zero, 0.85f, SpriteEffects.None, 0.85f);
+                // [FIN SPAWN ANIMALES - HUD POBLACION]
             }
             // [FIN HORNO COLA CIRCULAR - DIBUJAR ESTADO EN PANTALLA]
 
@@ -1640,9 +1958,10 @@ namespace Survival_Story
                 }
             }
 
-            if (!string.IsNullOrEmpty(avisoPuertaCasa) && !menuOpen && !isDead)
+            string avisoMostrar = !string.IsNullOrEmpty(avisoChimenea) ? avisoChimenea : avisoPuertaCasa;
+            if (!string.IsNullOrEmpty(avisoMostrar) && !menuOpen && !isDead)
             {
-                Vector2 tamTexto = _font.MeasureString(avisoPuertaCasa);
+                Vector2 tamTexto = _font.MeasureString(avisoMostrar);
                 Vector2 posTexto = new Vector2(
                     (GraphicsDevice.Viewport.Width - tamTexto.X) / 2f,
                     GraphicsDevice.Viewport.Height - 80f
@@ -1656,7 +1975,7 @@ namespace Survival_Story
                 );
 
                 _spriteBatch.Draw(_pixel, fondoAviso, null, new Color(0, 0, 0, 180), 0f, Vector2.Zero, SpriteEffects.None, 0.95f);
-                _spriteBatch.DrawString(_font, avisoPuertaCasa, posTexto, Color.White, 0f, Vector2.Zero, 1f, SpriteEffects.None, 0.96f);
+                _spriteBatch.DrawString(_font, avisoMostrar, posTexto, Color.White, 0f, Vector2.Zero, 1f, SpriteEffects.None, 0.96f);
             }
 
             if (menuOpen)
