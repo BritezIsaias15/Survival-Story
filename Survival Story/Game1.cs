@@ -224,7 +224,9 @@ namespace Survival_Story
         private MouseState _curMS, _oldMS;
         private KeyboardState _curKS, _oldKS;
         private Stack<string> historialAcciones = new Stack<string>();
+        private Stack<int> historialAreas = new Stack<int>();
         private string ultimaAccion = "Ninguna accion";
+        private int ultimaArea = 0;
         private string playerName = string.Empty;
 
         private int playerId;
@@ -1541,6 +1543,7 @@ namespace Survival_Story
                 gestionarEntradaCasa();
                 ActualizarChimenea(gameTime);
                 actualizarHerramienta();
+                detectararea();
 
                 // [INICIO SPAWN ANIMALES - UPDATE LISTAS]
                 ActualizarSpawnAnimales(gameTime);
@@ -1948,6 +1951,9 @@ namespace Survival_Story
                     _spriteBatch.DrawString(_font, accion, new Vector2(630, espacioR), Color.White, 0.0f, Vector2.Zero, 1.0f, SpriteEffects.None, 0.99f);
                 }
             }
+
+            _spriteBatch.DrawString(_font, "Ultima area: " + ultimaArea, new Vector2(20, 200), Color.White);
+
 
             if (tiempoError > 0)
             {
@@ -2568,6 +2574,35 @@ namespace Survival_Story
         {
             historialAcciones.Push(accion);
             ultimaAccion = accion;
+        }
+
+        private void RegistrarArea(int area)
+        {
+            historialAreas.Push(area);
+            ultimaArea = area;
+        }
+
+        private void detectararea()
+        {
+            Rectangle grassZone = new Rectangle(Epos(9), Epos(7), Epos(22), Epos(22));
+            Rectangle mountainZone1 = new Rectangle(Epos(11), Epos(10), Epos(4), Epos(4));
+            Rectangle mountainZone2 = new Rectangle(Epos(15), Epos(17), Epos(4), Epos(4));
+            Rectangle mountainZone3 = new Rectangle(Epos(24), Epos(9), Epos(4), Epos(4));
+            Rectangle mountainZone4 = new Rectangle(Epos(23), Epos(22), Epos(4), Epos(4));
+
+            if (mountainZone1.Contains(playerPosition) || mountainZone2.Contains(playerPosition) || mountainZone3.Contains(playerPosition) || mountainZone4.Contains(playerPosition))
+            {
+                RegistrarArea(2);
+            }
+            else if (grassZone.Contains(playerPosition))
+            {
+                RegistrarArea(1);
+            }
+            else 
+            {
+                RegistrarArea(3);
+            }
+
         }
 
         private void actualizarHerramienta()
