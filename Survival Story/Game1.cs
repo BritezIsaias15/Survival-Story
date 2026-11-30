@@ -474,6 +474,14 @@ namespace Survival_Story
                         {
                             chimeneaEncendida = true;
                             chimeneaTimer = chimeneaDuracion;
+                            ConnectDB.actionLogData registroAccion = new ConnectDB.actionLogData
+                            {
+                                id_session = sessionId,
+                                id_actionTypes = 2,
+                                day = currentDay,
+                                result = "Encendio la chimenea"
+                            };
+                            ConnectDB.actionLogs(registroAccion);
                             RegistrarAccion("Encendio la chimenea");
                         }
                         else
@@ -557,12 +565,28 @@ namespace Survival_Story
                         habitacionCasa.Center.X - playerWidth / 2f,
                         habitacionCasa.Bottom - playerHeight - 40
                     );
+                    ConnectDB.actionLogData registroAccion = new ConnectDB.actionLogData
+                    {
+                        id_session = sessionId,
+                        id_actionTypes = 3,
+                        day = currentDay,
+                        result = "Entro a la casa"
+                    };
+                    ConnectDB.actionLogs(registroAccion);
                     RegistrarAccion("Entro a la casa");
                 }
                 else
                 {
                     enCasa = false;
                     playerPosition = posicionExteriorJugador;
+                    ConnectDB.actionLogData registroAccion = new ConnectDB.actionLogData
+                    {
+                        id_session = sessionId,
+                        id_actionTypes = 3,
+                        day = currentDay,
+                        result = "Salio de la casa"
+                    };
+                    ConnectDB.actionLogs(registroAccion);
                     RegistrarAccion("Salio de la casa");
                 }
 
@@ -707,7 +731,14 @@ namespace Survival_Story
                 return;
 
             Vector2 posJugadorGuardar = enCasa ? posicionExteriorJugador : playerPosition;
-
+            ConnectDB.actionLogData registroAccion = new ConnectDB.actionLogData
+            {
+                id_session = sessionId,
+                id_actionTypes = 21,
+                day = currentDay,
+                result = "termino"
+            };
+            ConnectDB.actionLogs(registroAccion);
             ConnectDB.playerData perfil = new ConnectDB.playerData
             {
                 name = playerName.Trim(),
@@ -754,16 +785,6 @@ namespace Survival_Story
                     score = 67
                 };
                 ConnectDB.sesionResult(resultado);
-
-                ConnectDB.actionLogData registroAccion = new ConnectDB.actionLogData
-                {
-                    id_session = sessionId,
-                    id_actionTypes = 1,
-                    day = currentDay,
-                    result = "nose"
-                };
-                ConnectDB.actionLogs(registroAccion);
-
                 if (ovejas.Count > 0)
                 {
                     ConnectDB.mapAnimals(new ConnectDB.mapAnimalsData
@@ -797,9 +818,7 @@ namespace Survival_Story
         private void CargarPartida(string nombreJugador)
         {
             if (string.IsNullOrWhiteSpace(nombreJugador))
-            {
                 return;
-            }
 
             string nombreLimpio = nombreJugador.Trim();
             playerName = nombreLimpio;
@@ -812,7 +831,28 @@ namespace Survival_Story
             if (!jugadorGuardado.HasValue)
             {
                 ResetearEstadoInicial(limpiarIds: true);
-                System.Diagnostics.Debug.WriteLine($"Jugador '{playerName}' sin perfil previo; partida nueva.");
+
+                // Crear jugador y sesión inmediatamente para tener sessionId válido desde el inicio
+                ConnectDB.Jugador(new ConnectDB.playerData
+                {
+                    name = nombreLimpio,
+                    axisX = (int)playerPosition.X,
+                    axisY = (int)playerPosition.Y
+                });
+                playerId = ConnectDB.ObtenerIdJugador(nombreLimpio);
+
+                if (playerId > 0)
+                {
+                    ConnectDB.Sesion(new ConnectDB.sessionData
+                    {
+                        id_player = playerId,
+                        survived_days = currentDay,
+                        time_day = dayTimer
+                    });
+                    var nuevaSesion = ConnectDB.CargarSesion(playerId);
+                    if (nuevaSesion.HasValue)
+                        sessionId = nuevaSesion.Value.id;
+                }
                 return;
             }
 
@@ -823,11 +863,20 @@ namespace Survival_Story
 
             if (!sesionGuardada.HasValue)
             {
-                sessionId = 0;
                 ResetearEstadoInicial(limpiarIds: false);
-                System.Diagnostics.Debug.WriteLine($"Jugador '{playerName}' sin sesión previa; día 1.");
+                ConnectDB.Sesion(new ConnectDB.sessionData
+                {
+                    id_player = playerId,
+                    survived_days = currentDay,
+                    time_day = dayTimer
+                });
+                sesionGuardada = ConnectDB.CargarSesion(playerId);
+                sessionId = sesionGuardada.HasValue ? sesionGuardada.Value.id : 0;
                 return;
             }
+
+            // ... resto de tu código de carga normal ...
+
 
             sessionId = sesionGuardada.Value.id;
             currentDay = sesionGuardada.Value.survived_days;
@@ -1303,6 +1352,14 @@ namespace Survival_Story
                             if (EncolarHorno(item, resultado))
                             {
                                 inventoryStorage[fila, col] = 0;
+                                ConnectDB.actionLogData registroAccion = new ConnectDB.actionLogData
+                                {
+                                    id_session = sessionId,
+                                    id_actionTypes = 4,
+                                    day = currentDay,
+                                    result = "Metio item al horno"
+                                };
+                                ConnectDB.actionLogs(registroAccion);
                                 RegistrarAccion("Metio item al horno");
                                 metido = true;
                             }
@@ -1320,6 +1377,14 @@ namespace Survival_Story
                     if (AgregarAlInventario(hornoListos[i]))
                     {
                         hornoListos.RemoveAt(i);
+                        ConnectDB.actionLogData registroAccion = new ConnectDB.actionLogData
+                        {
+                            id_session = sessionId,
+                            id_actionTypes = 5,
+                            day = currentDay,
+                            result = "saco  item del horno"
+                        };
+                        ConnectDB.actionLogs(registroAccion);
                         RegistrarAccion("Retiro item del horno");
                     }
                 }
@@ -1380,10 +1445,26 @@ namespace Survival_Story
                         {
                             animal.Estado = 2;
                             animal.Moviendo = false;
+                            ConnectDB.actionLogData registroAccion = new ConnectDB.actionLogData
+                            {
+                                id_session = sessionId,
+                                id_actionTypes = 6,
+                                day = currentDay,
+                                result = $"Mato a{animal.Nombre}"
+                            };
+                            ConnectDB.actionLogs(registroAccion);
                             RegistrarAccion($"Mato a {animal.Nombre}");
                         }
                         else
                         {
+                            ConnectDB.actionLogData registroAccion = new ConnectDB.actionLogData
+                            {
+                                id_session = sessionId,
+                                id_actionTypes = 7,
+                                day = currentDay,
+                                result = $"Golpeo a {animal.Nombre}"
+                            };
+                            ConnectDB.actionLogs(registroAccion);
                             RegistrarAccion($"Golpeo a {animal.Nombre}");
                         }
                     }
@@ -1408,6 +1489,14 @@ namespace Survival_Story
                     {
                         animal.Estado = 0;
                         count++;
+                        ConnectDB.actionLogData registroAccion = new ConnectDB.actionLogData
+                        {
+                            id_session = sessionId,
+                            id_actionTypes = 7,
+                            day = currentDay,
+                            result = "Recogio carne"
+                        };
+                        ConnectDB.actionLogs(registroAccion);
                         RegistrarAccion("Recogio carne");
                     }
                 }
@@ -1636,13 +1725,41 @@ namespace Survival_Story
                             state[i] = 0;
                             count++;
                             if (itemID == 1)
+                            {
+                                ConnectDB.actionLogData registroAccion = new ConnectDB.actionLogData
+                                {
+                                    id_session = sessionId,
+                                    id_actionTypes = 8,
+                                    day = currentDay,
+                                    result = "Recogio madera"
+                                };
+                                ConnectDB.actionLogs(registroAccion);
                                 RegistrarAccion("Recogio madera");
+                            }
                             else if (itemID == 2)
+                            {
+                                ConnectDB.actionLogData registroAccion = new ConnectDB.actionLogData
+                                {
+                                    id_session = sessionId,
+                                    id_actionTypes = 9,
+                                    day = currentDay,
+                                    result = "Recogio piedra"
+                                };
+                                ConnectDB.actionLogs(registroAccion);
                                 RegistrarAccion("Recogio piedra");
+                            }
                             else if (itemID == 3)
+                            {
+                                ConnectDB.actionLogData registroAccion = new ConnectDB.actionLogData
+                                {
+                                    id_session = sessionId,
+                                    id_actionTypes = 10,
+                                    day = currentDay,
+                                    result = "Recogio arena"
+                                };
+                                ConnectDB.actionLogs(registroAccion);
                                 RegistrarAccion("Recogio arena");
-                            else if (itemID == 4)
-                                RegistrarAccion("Recogio carne");
+                            }                
                         }
                     }
                 }
@@ -2163,6 +2280,14 @@ namespace Survival_Story
 
                             selectedSlotFila = -1;
                             selectedSlotCol = -1;
+                            ConnectDB.actionLogData registroAccion = new ConnectDB.actionLogData
+                            {
+                                id_session = sessionId,
+                                id_actionTypes = 11,
+                                day = currentDay,
+                                result = "Movio item"
+                            };
+                            ConnectDB.actionLogs(registroAccion);
                             RegistrarAccion("Movio item en inventario");
                         }
                         return;
@@ -2190,6 +2315,14 @@ namespace Survival_Story
                     selectedSlotCol = -1;
                     playerHealth = MathHelper.Clamp(playerHealth + cookedMeatHealAmount, 0f, 100f);
                     playerEnergy = MathHelper.Clamp(playerEnergy + cookedMeatEnergyAmount, 0f, 100f);
+                    ConnectDB.actionLogData registroAccion = new ConnectDB.actionLogData
+                    {
+                        id_session = sessionId,
+                        id_actionTypes = 12,
+                        day = currentDay,
+                        result = "Comio carne cocinada"
+                    };
+                    ConnectDB.actionLogs(registroAccion);
                     RegistrarAccion("Comio carne cocinada");
                 }
             }
@@ -2480,6 +2613,14 @@ namespace Survival_Story
                         casaColocada = true;
                         break;
                 }
+                ConnectDB.actionLogData registroAccion = new ConnectDB.actionLogData
+                {
+                    id_session = sessionId,
+                    id_actionTypes = 13,
+                    day = currentDay,
+                    result = "Construyo casa"
+                };
+                ConnectDB.actionLogs(registroAccion);
                 RegistrarAccion("Construyo casa");
             }
         }
@@ -2487,10 +2628,54 @@ namespace Survival_Story
         private void interact()
         {
             Vector2 playerCenter = new Vector2(playerPosition.X + (playerWidth / 2f), playerPosition.Y + (playerHeight / 2f));
-            if (_curKS.IsKeyDown(Keys.R) && toolIndicate != 0) { toolIndicate = 0; RegistrarAccion("Equipo pico"); }
-            if (_curKS.IsKeyDown(Keys.T) && toolIndicate != 1) { toolIndicate = 1; RegistrarAccion("Equipo hacha"); }
-            if (_curKS.IsKeyDown(Keys.Y) && toolIndicate != 2) { toolIndicate = 2; RegistrarAccion("Equipo pala"); }
-            if (_curKS.IsKeyDown(Keys.U) && toolIndicate != -1) { toolIndicate = -1; RegistrarAccion("Desequipo"); }
+            if (_curKS.IsKeyDown(Keys.R) && toolIndicate != 0) 
+            {
+                ConnectDB.actionLogData registroAccion = new ConnectDB.actionLogData
+                {
+                    id_session = sessionId,
+                    id_actionTypes = 14,
+                    day = currentDay,
+                    result = "Equipo pico"
+                };
+                ConnectDB.actionLogs(registroAccion);
+                toolIndicate = 0; RegistrarAccion("Equipo pico"); 
+            }
+            if (_curKS.IsKeyDown(Keys.T) && toolIndicate != 1) 
+            {
+                ConnectDB.actionLogData registroAccion = new ConnectDB.actionLogData
+                {
+                    id_session = sessionId,
+                    id_actionTypes = 15,
+                    day = currentDay,
+                    result = "Equipo hacha"
+                };
+                ConnectDB.actionLogs(registroAccion);
+                toolIndicate = 1; RegistrarAccion("Equipo hacha"); 
+            }
+            if (_curKS.IsKeyDown(Keys.Y) && toolIndicate != 2) 
+            {
+                ConnectDB.actionLogData registroAccion = new ConnectDB.actionLogData
+                {
+                    id_session = sessionId,
+                    id_actionTypes = 16,
+                    day = currentDay,
+                    result = "Equipo pala"
+                };
+                ConnectDB.actionLogs(registroAccion);
+                toolIndicate = 2; RegistrarAccion("Equipo pala"); 
+            }
+            if (_curKS.IsKeyDown(Keys.U) && toolIndicate != -1) 
+            {
+                ConnectDB.actionLogData registroAccion = new ConnectDB.actionLogData
+                {
+                    id_session = sessionId,
+                    id_actionTypes = 17,
+                    day = currentDay,
+                    result = "Desequipo"
+                };
+                ConnectDB.actionLogs(registroAccion);
+                toolIndicate = -1; RegistrarAccion("Desequipo"); 
+            }
             for (int i = 0; i < toolEquipped.Length; i++)
             {
                 toolEquipped[i] = (i == toolIndicate);
@@ -2501,6 +2686,14 @@ namespace Survival_Story
                 {
                     if (checkResource(ref playerCenter, rockPosition, _rock, rockState, true) == 1)
                     {
+                        ConnectDB.actionLogData registroAccion = new ConnectDB.actionLogData
+                        {
+                            id_session = sessionId,
+                            id_actionTypes = 18,
+                            day = currentDay,
+                            result = "Pico piedra"
+                        };
+                        ConnectDB.actionLogs(registroAccion);
                         RegistrarAccion("Pico piedra");
                     }
                     else if (checkResource(ref playerCenter, treePosition, _bottomTree, treeState, false) == 1 ||
@@ -2513,6 +2706,14 @@ namespace Survival_Story
                 {
                     if (checkResource(ref playerCenter, treePosition, _bottomTree, treeState, true) == 1)
                     {
+                        ConnectDB.actionLogData registroAccion = new ConnectDB.actionLogData
+                        {
+                            id_session = sessionId,
+                            id_actionTypes = 19,
+                            day = currentDay,
+                            result = "Talo arbol"
+                        };
+                        ConnectDB.actionLogs(registroAccion);
                         RegistrarAccion("Talo arbol");
                     }
                     else if (checkResource(ref playerCenter, rockPosition, _rock, rockState, false) == 1 ||
@@ -2525,6 +2726,14 @@ namespace Survival_Story
                 {
                     if (checkResource(ref playerCenter, sandPosition, _sand, sandState, true) == 1)
                     {
+                        ConnectDB.actionLogData registroAccion = new ConnectDB.actionLogData
+                        {
+                            id_session = sessionId,
+                            id_actionTypes = 20,
+                            day = currentDay,
+                            result = "Paleo arena"
+                        };
+                        ConnectDB.actionLogs(registroAccion);
                         RegistrarAccion("Paleo arena");
                     }
                     else if (checkResource(ref playerCenter, rockPosition, _rock, rockState, false) == 1 ||
